@@ -35,10 +35,10 @@ Direkt im Widget: `SpargelPoll.html?demo=1` (reihum) oder `?demo=zwei|vier|fuenf
 1. Auth-Server starten.
 2. In OBS eine Browser-Source anlegen, **„Lokale Datei“ nicht anhaken**, sondern als URL den Dateipfad mit `file:///` eintragen, z. B.
    `file:///C:/Pfad/zu/SpargelPoll/SpargelPoll.html` (Leerzeichen als `%20`). Breite 800, Höhe 600.
-   Im HTML muss nichts eingetragen werden: Token und IDs kommen vom Auth-Server.
+   Im HTML muss nichts eingetragen werden.
    Hintergrund: Neuere OBS-Versionen sperren Anfragen von Seiten, die über „Lokale Datei“ geladen werden (`http://absolute/…`), an `localhost`. Das Widget erreicht den Auth-Server dann nicht (siehe `docs/BUGS.md`).
 3. Beim Test im normalen Browser einmal in die Seite klicken, damit der Browser Audio freigibt.
-4. In der Server-Konsole erscheint beim ersten Abruf `[Token] Ausgabe an Widget-Herkunft: …`. Daran sieht man, dass das Widget den Server erreicht.
+4. Erreicht das Widget den Server, ist der Punkt oben rechts grün. Die regelmäßigen Abfragen stehen nicht im Server-Protokoll; mit `http debug on` in der Server-Konsole erscheinen sie bis zum Neustart. Einen Token holt SpargelPoll seit 1.1.0 nur noch bei einem älteren Server.
 5. Ergebnisnachricht: Der Server sendet sie (seit 1.2.0 in der Vorgabe an; Konsole `results poll on|off`, Webkonsole „Einstellungen“ → „Ergebniszeilen im Chat“). Das Widget sendet selbst nicht; so kommt die Zeile nicht doppelt.
 
 ## Test

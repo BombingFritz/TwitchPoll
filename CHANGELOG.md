@@ -5,6 +5,17 @@ Frühere Dateistände vor 0.8.0 (u. a. „v7“, „v8“, „StablePolln_v7f“
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
+Geprüft mit `npm test` (82 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.0.1 scheitern die neuen Prüfungen. Nicht gegen den echten Server, nicht in OBS.
+
+### Changed
+- Kein Token-Abruf mehr beim Start (Issue #5): Das Widget fragt zuerst den Server nach der Abstimmung. Token und IDs holt es nur noch, wenn ein Legacy-Weg sie braucht, also beim Rückfall auf Twitch mit einem Server vor 1.2.0 oder beim eigenen Chat-Versand (`WIDGET_CHAT_MESSAGE`). Ein `/token`-Abruf im Server-Protokoll kommt damit bei aktuellem Server nicht von SpargelPoll.
+- Die Start-Wiederholung (10 s, 30 s, dann alle 60 s) hängt jetzt an der Erreichbarkeit des Servers statt am Token-Abruf. Ist nur `/token` gestört, läuft die Anzeige weiter.
+
+### Dokumentiert
+- Abgleich mit Server `main` `dc5bf13` (01.12.2026, nach dem Umbau in Kern und Module): Schnittstelle für SpargelPoll unverändert. Mindeststand Server 1.2.0; die Ergebniszeile ist dort in der Vorgabe an, Einschalten nach dem Update entfällt. Abstimmungen, die ein Spiel wie die RimWorld-Mod über den Server startet, zeigt SpargelPoll wie jede andere an (Nutzer, 01.12.2026). Nachtrag in ADR 0009.
+
 ## [1.0.1] - 2026-11-16
 
 Geprüft mit `npm test` (79 Prüfungen, 0 FAIL) und Screenshots der Demo-Beispiele zwei, vier und 100 % im Headless-Chromium; nicht in OBS. 1.0.0 lief im Live-Stream am 17./18.11.2026 einwandfrei (Nutzer).

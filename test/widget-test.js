@@ -95,7 +95,7 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     const st = {};
     const page = await open(browser, st);
     await advance(page, 1000);
-    ok(st.tokenCalls === 1, 'Start: /token genau einmal');
+    ok(st.tokenCalls === 0, '1.1.0: Start ohne /token-Abruf bei aktuellem Server (Issue #5)');
     ok(st.serverCalls >= 1, 'Start: Abstimmung vom Server abgefragt');
     ok(!(await visible(page)), 'WAITING: Widget ausgeblendet');
     st.poll = serverPoll({ now: await now(page), votes: [0, 0, 0] });
@@ -146,7 +146,7 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     c = await counts(page);
     ok(c.overlays === 1 && c.sounds === 1, 'ARCHIVED bleibt stehen: nichts wiederholt');
     ok(st.chat.length === 0, 'Vorgabe: Widget sendet keine Chat-Zeile');
-    ok(st.tokenCalls === 1, 'Kein weiterer /token-Abruf während und nach der Endsequenz (Issue #5)');
+    ok(st.tokenCalls === 0, 'Kein /token-Abruf während und nach der Endsequenz (Issue #5)');
     ok(st.console.some(l => l.includes('sendet der Server') && l.includes('Den längsten Spargel hat "Typ VII" mit 50 Prozent')), 'Ergebniszeile nur im Log, Text wie bisher');
     ok(!st.console.some(l => l.startsWith('PAGEERROR')), 'Keine Skriptfehler');
     await page.context().close();
@@ -176,6 +176,7 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     st.helix = helixPoll({ now: T0, votes: [3, 1] });
     await advance(page, 4500);
     ok(st.serverCalls === 1, '404: Server-Adresse nur einmal versucht');
+    ok(st.tokenCalls === 1, '1.1.0: Token erst für den Rückfall, genau einmal');
     ok(st.helixCalls >= 1, '404: Rückfall auf GET /helix/polls');
     ok(await visible(page), '404: Abstimmung aus Helix angezeigt');
     ok((await text(page, '.label-group .option-percentage')) === '75%', '404: Werte aus Helix');
@@ -263,20 +264,31 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     st.poll = Object.assign({}, st.poll, { status: 'ARCHIVED' });
     await advance(page, 14000);
     ok(st.chat.length === 1, 'Schalter an: genau eine Chat-Zeile, auch mit ARCHIVED');
+    ok(st.tokenCalls === 1, '1.1.0: Token erst für den eigenen Versand, genau einmal');
     ok(st.chat[0] && st.chat[0].message.includes('Gleichstand') && st.chat[0].message.includes('"Typ VII" mit 40 Prozent der Stimmen sowie "Typ IX" mit 40 Prozent'), 'Schalter an: Gleichstand-Text wie bisher');
     await page.context().close();
   }
 
   // 9) Server beim Start nicht erreichbar → Start-Wiederholung wie bisher
   {
-    const st = { authDown: true };
+    const st = { serverDown: true };
     const page = await open(browser, st);
     await advance(page, 500);
     ok((await text(page, '#pollQuestion')) === 'Auth-Server nicht erreichbar!', 'Start ohne Server: Hinweis angezeigt');
-    st.authDown = false;
+    st.serverDown = false;
     st.poll = serverPoll({ now: await now(page) + 10000, votes: [1, 2] });
     await advance(page, 11000);
     ok(await visible(page), 'Start ohne Server: nach Wiederholung läuft die Abfrage');
+    await page.context().close();
+  }
+
+  // 9b) /token nicht erreichbar, Server-Endpunkt schon: Das Widget läuft trotzdem (1.1.0)
+  {
+    const st = { authDown: true };
+    st.poll = serverPoll({ now: T0, votes: [2, 1] });
+    const page = await open(browser, st);
+    await advance(page, 1500);
+    ok(await visible(page) && st.tokenCalls === 0, '1.1.0: Anzeige ohne /token');
     await page.context().close();
   }
 

@@ -26,3 +26,8 @@ Bis 0.8.2 fragte das Widget die Abstimmung mit dem Token des Servers selbst bei 
 - Die Zeile kommt im Chat beim Ende der Abstimmung, vor der Siegeranzeige.
 - Den Token holt das Widget weiter beim Start; gebraucht wird er nur noch für die Legacy-Wege.
 - Wird der Server während einer laufenden Abstimmung neu gestartet und endet die Abstimmung in dieser Zeit, sendet der Server laut seiner Spec keine Zeile (er hat sie nicht offen gesehen); das Widget zeigt die Endsequenz trotzdem.
+
+## Nachtrag (01.12.2026, Abgleich mit Server `dc5bf13`)
+- Der Server-Schalter für die Ergebniszeile steht seit Server 1.2.0 in der Vorgabe auf an. Einschalten nach dem Update ist nicht mehr nötig; ausschalten nur, solange ein SpargelPoll vor 0.9.0 läuft.
+- Abstimmungen, die ein lokales Programm über den Server startet (Server-Spec `chat-bruecke.md`, Teil C, z. B. die RimWorld-Mod), sind gewöhnliche Twitch-Abstimmungen. SpargelPoll zeigt sie an, die Ergebniszeile kommt wie bei jeder Abstimmung vom Server (Entscheidung des Nutzers, 01.12.2026).
+- Seit Server 1.2.0 ersetzt das späte Ende einer früher begonnenen Abstimmung nicht mehr den Stand einer laufenden; SpargelPoll prüft das seit 1.0.1 zusätzlich selbst.

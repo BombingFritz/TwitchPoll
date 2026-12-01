@@ -27,7 +27,7 @@ Direkt im Widget: `SpargelPoll.html?demo=1` (reihum) oder `?demo=zwei|vier|fuenf
 ## Voraussetzungen
 
 - OBS (Browser-Source) oder ein aktueller Browser.
-- Der lokale Auth-Server [Twitch Companion JS server](https://github.com/BombingFritz/Twitch-Companion-JS-server), Stand ab `main` `ebbb62b` (14.11.2026, noch in keinem Release): `GET /token` sowie `GET /api/twitch/poll/current` und die Ergebniszeile der Abstimmung (Schalter `results poll`).
+- Der lokale Auth-Server [Twitch Companion JS server](https://github.com/BombingFritz/Twitch-Companion-JS-server) ab Release 1.2.0: `GET /api/twitch/poll/current` und die Ergebniszeile der Abstimmung (Schalter `results poll`, Vorgabe an). Auch Abstimmungen, die ein Spiel wie die RimWorld-Mod über den Server startet, erscheinen im Widget.
 - Mit einem älteren Server (ab dem Stand mit `client_id` in `/token`) läuft das Widget auch: Es fragt die Umfrage dann selbst bei Twitch ab. Die Ergebnisnachricht sendet es nur, wenn `WIDGET_CHAT_MESSAGE: true` gesetzt ist. Dafür braucht der Token die Scopes `channel:read:polls` (oder `channel:manage:polls`) und `user:write:chat`.
 
 ## Einrichtung
@@ -39,7 +39,7 @@ Direkt im Widget: `SpargelPoll.html?demo=1` (reihum) oder `?demo=zwei|vier|fuenf
    Hintergrund: Neuere OBS-Versionen sperren Anfragen von Seiten, die über „Lokale Datei“ geladen werden (`http://absolute/…`), an `localhost`. Das Widget erreicht den Auth-Server dann nicht (siehe `docs/BUGS.md`).
 3. Beim Test im normalen Browser einmal in die Seite klicken, damit der Browser Audio freigibt.
 4. In der Server-Konsole erscheint beim ersten Abruf `[Token] Ausgabe an Widget-Herkunft: …`. Daran sieht man, dass das Widget den Server erreicht.
-5. Ergebnisnachricht: Sobald diese Version in OBS läuft, am Server `results poll on` (Konsole) bzw. in der Webkonsole unter „Einstellungen“ → „Ergebniszeilen im Chat“ einschalten. Das Widget sendet selbst nicht; so kommt die Zeile nicht doppelt.
+5. Ergebnisnachricht: Der Server sendet sie (seit 1.2.0 in der Vorgabe an; Konsole `results poll on|off`, Webkonsole „Einstellungen“ → „Ergebniszeilen im Chat“). Das Widget sendet selbst nicht; so kommt die Zeile nicht doppelt.
 
 ## Test
 

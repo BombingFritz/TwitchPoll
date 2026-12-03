@@ -8,7 +8,15 @@
    - **Ziel im Zuge dieser Anbindung (später):** ein Debug-Modus für ausführlichere Tests, der sich über die Einstellungen des Servers (Webkonsole) an- und abschalten lässt. Vorbild: Debug-Modus des Wett-Widgets (`BombingFritz/TwitchPredictionWidget`, dort ADR 0004) und Testmodus der Intro-Topics im Server. Hängt an Server-Issues [#100](https://github.com/BombingFritz/Twitch-Companion-JS-server/issues/100) (Meldungen der Widgets ins Server-Log) und [#70](https://github.com/BombingFritz/Twitch-Companion-JS-server/issues/70) (Name und Version je Widget); beide noch ohne Spec.
    - **Später:** Zeitversatz der PC-Uhr im Statusschild ausgleichen, sobald der Server ihn misst und ausgibt (Server-Issue [#77](https://github.com/BombingFritz/Twitch-Companion-JS-server/issues/77)). Heute rechnet der Timer `endsAt` minus PC-Uhr; geht die Uhr nach, zeigt das Schild am Ende noch Restzeit.
 2. **0.9.5 – Vorschau-Werkzeug:** umgesetzt in 0.9.5: `demo.html` und Demo-Modus `?demo=…` (Spec `demo.md`), mit Vergleich eines Entwurfs.
-3. **1.0 – Design-Update:** umgesetzt in 1.0.0 (ADR 0010); Erprobung im Stream offen.
+3. **1.0 – Design-Update:** umgesetzt in 1.0.0 (ADR 0010), im Stream erprobt (17./18.11.2026).
+4. **1.2 – Skins (geplant, Nutzer 01./03.12.2026):** Abstimmungen bekommen je nach Herkunft, Kategorie und Ausgabe ein anderes Aussehen, z. B. ein RimWorld-Skin. Nach dem Release 1.1.0. Details und Stand im Issue #10.
+   - **Optional und nachladbar:** Im Widget steckt nur der Standard-Skin (heutiges Design). Weitere Skins sind Ordner neben dem Widget (`skins/<name>/`), werden hinzuinstalliert und erst bei Bedarf geladen. Dafür wird ADR 0001 („eine Datei, alles eingebettet“) aufgeweicht; einfache Widgets ohne Skins funktionieren weiter als eine Datei (Nutzer, 03.12.2026). Neues ADR bei der Umsetzung.
+   - **Zuordnung:** je Skin Herkunft der Abstimmung (z. B. RimWorld-Mod), Twitch-Kategorie und optional Ausgabe (eigene Browserquelle mit Adresszusatz, z. B. für eine Vollbild-Szene). Rangfolge **Herkunft vor Kategorie**; ohne Treffer gilt der Standard-Skin. Eingetragen zunächst in einer Einstellungsdatei, später in den Widget-Einstellungen der Webkonsole.
+   - **Was ein Skin ändert:** Spitze und Mittelstück der Stange, Hintergrund, Farben, Schriften, Texte im Bild und den Ton. Ablauf, Zeiten und Ergebnislogik bleiben gleich.
+   - **Quellen:** Kategorie vom Server (`GET /api/twitch/channel`, vorhanden). Herkunft einer Abstimmung kennt der Endpunkt noch nicht; Serverwunsch in Server-Issue #81. Ohne diese Angabe gilt die Kategorie.
+   - **Chat-Zeile:** bleibt vorerst unverändert vom Server; einstellbare Texte als eigener Serverwunsch.
+   - **Rechte an Grafiken:** Mitgelieferte Skins nutzen nur eigene Zeichnungen. Was ein Nutzer selbst einfügt, prüft und verantwortet er selbst.
+   - **Wechsel:** Ändert sich die Kategorie während einer Abstimmung, bleibt deren Skin bis zum Ende. `demo.html` bekommt eine Skin-Auswahl.
 
 ## Beobachtungen für das Design-Update (Claude, 14.11.2026) – erledigt in 1.0.0, siehe BUGS.md
 Noch nicht in OBS geprüft; Impact fehlte im Testsystem.

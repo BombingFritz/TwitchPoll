@@ -7,7 +7,7 @@ Frühere Dateistände vor 0.8.0 (u. a. „v7“, „v8“, „StablePolln_v7f“
 
 ## [1.1.0] - 2026-12-01
 
-Geprüft mit `npm test` (82 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.0.1 scheitern die neuen Prüfungen. Nicht gegen den echten Server, nicht in OBS.
+Geprüft mit `npm test` (82 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.0.1 scheitern die neuen Prüfungen. Testlauf im Stream am 02.12.2026 ohne Fehler (Nutzer).
 
 ### Changed
 - Kein Token-Abruf mehr beim Start (Issue #5): Das Widget fragt zuerst den Server nach der Abstimmung. Token und IDs holt es nur noch, wenn ein Legacy-Weg sie braucht, also beim Rückfall auf Twitch mit einem Server vor 1.2.0 oder beim eigenen Chat-Versand (`WIDGET_CHAT_MESSAGE`). Ein `/token`-Abruf im Server-Protokoll kommt damit bei aktuellem Server nicht von SpargelPoll.

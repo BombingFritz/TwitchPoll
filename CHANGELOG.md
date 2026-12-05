@@ -5,6 +5,16 @@ Frühere Dateistände vor 0.8.0 (u. a. „v7“, „v8“, „StablePolln_v7f“
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-05
+
+Geprüft mit `npm test` (84 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.1.0 scheitern die neuen Prüfungen. Nicht gegen den echten Server, nicht in OBS. Im Bild ändert sich nichts.
+
+### Added
+- Name und Version an jeder Anfrage an den Server: `?client=spargelpoll&client_version=1.1.1` (Issue #11, Server-Spec `verbraucher-kennung.md`, Server-Issue #70). Die Webkonsole des Servers zeigt SpargelPoll damit mit Version an; im Server-Protokoll lässt sich jede Anfrage zuordnen (hilft auch bei Issue #5). Ein älterer Server übergeht die Angaben.
+
+### Dokumentiert
+- `AGENTS.md` verweist für die Schnittstelle auf die Verbraucher-Seite des Servers (`VERBRAUCHER.md`) und die Spec zur Kennung.
+
 ## [1.1.0] - 2026-12-01
 
 Geprüft mit `npm test` (82 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.0.1 scheitern die neuen Prüfungen. Testlauf im Stream am 02.12.2026 ohne Fehler (Nutzer).

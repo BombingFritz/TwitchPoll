@@ -42,13 +42,17 @@ async function open(browser, state, query) {
   page.on('console', m => state.console.push(m.text()));
   page.on('pageerror', e => state.console.push('PAGEERROR ' + e.message));
   await page.clock.install({ time: T0 });
-  await page.route('http://localhost:3000/token', route => {
+  // Server-Adressen mit oder ohne Abfrageparameter; jede Anfrage wird für die Prüfung der Kennung gemerkt (1.1.1)
+  state.serverUrls = [];
+  await page.route(/^http:\/\/localhost:3000\/token(\?.*)?$/, route => {
+    state.serverUrls.push(route.request().url());
     state.tokenCalls++;
     if (state.authDown) return route.abort();
     route.fulfill({ status: 200, contentType: 'application/json', headers: CORS,
       body: JSON.stringify({ access_token: 'tok', client_id: 'cid', broadcaster_id: '123', expires_at: new Date(T0 + 3600000).toISOString() }) });
   });
-  await page.route('http://localhost:3000/api/twitch/poll/current', route => {
+  await page.route(/^http:\/\/localhost:3000\/api\/twitch\/poll\/current(\?.*)?$/, route => {
+    state.serverUrls.push(route.request().url());
     state.serverCalls++;
     if (state.serverDown) return route.abort();
     if (state.oldServer) return route.fulfill({ status: 404, body: 'Cannot GET', headers: CORS });
@@ -149,6 +153,11 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     ok(st.tokenCalls === 0, 'Kein /token-Abruf während und nach der Endsequenz (Issue #5)');
     ok(st.console.some(l => l.includes('sendet der Server') && l.includes('Den längsten Spargel hat "Typ VII" mit 50 Prozent')), 'Ergebniszeile nur im Log, Text wie bisher');
     ok(!st.console.some(l => l.startsWith('PAGEERROR')), 'Keine Skriptfehler');
+    const version = await page.evaluate(() => WIDGET_VERSION);
+    ok(st.serverUrls.length > 5 && st.serverUrls.every(u => {
+      const q = new URL(u).searchParams;
+      return q.get('client') === 'spargelpoll' && q.get('client_version') === version;
+    }), `1.1.1: jede Anfrage an den Server trägt client=spargelpoll und client_version=${version} (Issue #11)`);
     await page.context().close();
   }
 
@@ -177,6 +186,7 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     await advance(page, 4500);
     ok(st.serverCalls === 1, '404: Server-Adresse nur einmal versucht');
     ok(st.tokenCalls === 1, '1.1.0: Token erst für den Rückfall, genau einmal');
+    ok(st.serverUrls.some(u => u.includes('/token?client=spargelpoll&client_version=')), '1.1.1: auch /token trägt die Kennung');
     ok(st.helixCalls >= 1, '404: Rückfall auf GET /helix/polls');
     ok(await visible(page), '404: Abstimmung aus Helix angezeigt');
     ok((await text(page, '.label-group .option-percentage')) === '75%', '404: Werte aus Helix');

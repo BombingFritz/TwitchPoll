@@ -11,6 +11,7 @@ Auth-Server implementieren; EventSub/IRC; Twitch im Normalbetrieb selbst fragen.
 
 ## Akzeptanzkriterien
 - Mit aktuellem Server holt das Widget weder beim Start noch im Betrieb `/token` (Issue #5).
+- Jede Anfrage an den Server (Abstimmungs-Endpunkt und `/token`) trägt `client=spargelpoll` und `client_version` = `WIDGET_VERSION` (Issue #11, Server-Spec `verbraucher-kennung.md`); ein älterer Server übergeht beides.
 - Braucht ein Legacy-Weg den Token, wird `/token` genau einmal geholt; ohne manuell eingetragene IDs übernimmt das Widget `client_id` und `broadcaster_id` daraus, manuell eingetragene IDs haben Vorrang.
 - Liefert der Auth-Server im Rückfall keine `client_id` und ist keine eingetragen, erscheint beim Start „Konfiguration fehlt!“ mit erklärender Konsolenmeldung.
 - Im Normalbetrieb geht keine Anfrage an `api.twitch.tv/helix/polls`; abgefragt wird `/api/twitch/poll/current`.

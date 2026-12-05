@@ -18,6 +18,7 @@ SpargelPoll ist ein eigenständiges OBS-Anzeige-Widget und Verbraucher des Serve
 
 ## Schnittstellen zum Server
 - Maßgeblich ist die vereinbarte Server-Spec für den tatsächlich genutzten Serverstand. Ein Featurebranch, offener PR oder vorgeschlagener Endpunkt ist kein Vertrag.
+- Einstieg für Verbraucher: Regeln und Endpunkte in der Server-Doku [`VERBRAUCHER.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/VERBRAUCHER.md). Jede Anfrage an den Server trägt `client=spargelpoll` und `client_version=<WIDGET_VERSION>` (Spec [`verbraucher-kennung.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/specs/verbraucher-kennung.md)); neue Aufrufe nur über `serverUrl()`.
 - Der Abschnitt „Integration mit dem Server“ in `docs/ARCHITEKTUR.md` nennt Spec, zuletzt geprüften Serverstand, benötigte Fähigkeiten, Legacy-Ausnahmen und Integrations-Teststatus. Bei jeder Änderung der Anbindung nachziehen. Keinen Mindeststand als getestet angeben, wenn nur ein neuerer Commit geprüft wurde.
 - Keine künftigen Felder oder Ereignisse voraussetzen, bestehende nicht umdeuten. Unbekannte Zusatzfelder tolerieren; fehlende Pflichtfelder und veraltete Stände kontrolliert behandeln.
 - Im Normalbetrieb keinen eigenen Zustand parallel zum Server erfinden. Ein klar gekennzeichneter Demo-Modus mit synthetischen Daten ist erlaubt und löst keine echten Aktionen aus.

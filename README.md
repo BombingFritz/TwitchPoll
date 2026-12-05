@@ -38,7 +38,7 @@ Direkt im Widget: `SpargelPoll.html?demo=1` (reihum) oder `?demo=zwei|vier|fuenf
    Im HTML muss nichts eingetragen werden.
    Hintergrund: Neuere OBS-Versionen sperren Anfragen von Seiten, die über „Lokale Datei“ geladen werden (`http://absolute/…`), an `localhost`. Das Widget erreicht den Auth-Server dann nicht (siehe `docs/BUGS.md`).
 3. Beim Test im normalen Browser einmal in die Seite klicken, damit der Browser Audio freigibt.
-4. Erreicht das Widget den Server, ist der Punkt oben rechts grün. Die regelmäßigen Abfragen stehen nicht im Server-Protokoll; mit `http debug on` in der Server-Konsole erscheinen sie bis zum Neustart. Einen Token holt SpargelPoll seit 1.1.0 nur noch bei einem älteren Server.
+4. Erreicht das Widget den Server, ist der Punkt oben rechts grün. Ab einem Server nach 1.3.0 steht SpargelPoll zusätzlich mit Version in der Webkonsole (Leiste „Widgets und Plugins“), weil jede Anfrage Name und Version mitschickt. Die regelmäßigen Abfragen stehen nicht im Server-Protokoll; mit `http debug on` in der Server-Konsole erscheinen sie bis zum Neustart. Einen Token holt SpargelPoll seit 1.1.0 nur noch bei einem älteren Server.
 5. Ergebnisnachricht: Der Server sendet sie (seit 1.2.0 in der Vorgabe an; Konsole `results poll on|off`, Webkonsole „Einstellungen“ → „Ergebniszeilen im Chat“). Das Widget sendet selbst nicht; so kommt die Zeile nicht doppelt.
 
 ## Test

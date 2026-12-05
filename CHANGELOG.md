@@ -5,6 +5,13 @@ Frühere Dateistände vor 0.8.0 (u. a. „v7“, „v8“, „StablePolln_v7f“
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-05
+
+Geprüft mit `npm test` (87 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.1.0 scheitern die neuen Prüfungen zur Kennung. Nicht gegen den echten Server, nicht in OBS.
+
+### Added
+- Name und Version an den Server (Issue #11, Server-Spec [`verbraucher-kennung.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/specs/verbraucher-kennung.md), Server-Issue #70): Jede Anfrage an den Server (`POLL_ENDPOINT`, `TOKEN_ENDPOINT`) trägt `client=spargelpoll&client_version=<WIDGET_VERSION>`. Die Webkonsole des Servers zeigt damit SpargelPoll mit Version an. Ein älterer Server übergeht die Parameter; Anfragen an Twitch (Legacy-Wege) tragen sie nicht.
+
 ## [1.1.0] - 2026-12-01
 
 Geprüft mit `npm test` (82 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.0.1 scheitern die neuen Prüfungen. Testlauf im Stream am 02.12.2026 ohne Fehler (Nutzer).

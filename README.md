@@ -28,6 +28,7 @@ Direkt im Widget: `SpargelPoll.html?demo=1` (reihum) oder `?demo=zwei|vier|fuenf
 
 - OBS (Browser-Source) oder ein aktueller Browser.
 - Der lokale Auth-Server [Twitch Companion JS server](https://github.com/BombingFritz/Twitch-Companion-JS-server) ab Release 1.2.0: `GET /api/twitch/poll/current` und die Ergebniszeile der Abstimmung (Schalter `results poll`, Vorgabe an). Auch Abstimmungen, die ein Spiel wie die RimWorld-Mod über den Server startet, erscheinen im Widget.
+- Das Widget meldet sich am Server mit Name und Version (`client=spargelpoll`, `client_version`); die Webkonsole des Servers zeigt es unter „Widgets und Plugins“. Ältere Server übergehen die Angabe. Schnittstelle und Regeln für Verbraucher: [Server-Doku für Verbraucher](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/VERBRAUCHER.md), [Spec zur Kennung](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/specs/verbraucher-kennung.md).
 - Mit einem älteren Server (ab dem Stand mit `client_id` in `/token`) läuft das Widget auch: Es fragt die Umfrage dann selbst bei Twitch ab. Die Ergebnisnachricht sendet es nur, wenn `WIDGET_CHAT_MESSAGE: true` gesetzt ist. Dafür braucht der Token die Scopes `channel:read:polls` (oder `channel:manage:polls`) und `user:write:chat`.
 
 ## Einrichtung

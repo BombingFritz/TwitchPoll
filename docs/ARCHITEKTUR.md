@@ -7,6 +7,7 @@ Referenzdatei: `SpargelPoll.html`. Eine HTML-Datei mit Inline-CSS, DOM und klass
 ## Funktionsbereiche
 | Bereich | Funktionen | Aufgabe |
 |---|---|---|
+| Kennung (1.1.1) | `serverUrl` | hängt `client=spargelpoll` (`CLIENT_NAME`) und `client_version` (`WIDGET_VERSION`) an jede Anfrage an den Server, nicht an Twitch |
 | Start/Auth | `init`, `ensureTwitchAccess`, `prepareTwitchAccess`, `fetchAccessToken`, `applyTokenResponse`, `isConfigured`, `getUserId`, `scheduleInitRetry` | Erreichbarkeit des Servers prüfen und Polling starten; Token und IDs nur bei Bedarf für Legacy-Wege (seit 1.1.0); bei nicht erreichbarem Server Start später wiederholen |
 | Token-Erneuerung | `requestNewToken`, `refreshAccessToken`, `twitchFetchWithRefresh` | Bei HTTP 401/403 neuen Token holen und den Twitch-Aufruf einmal wiederholen |
 | Poll-Daten | `checkForActivePoll`, `fetchCurrentPoll`, `fromServerPoll`, `toCurrentPoll`, `keepOrGiveUp`, `warnPollOnce`, `handlePollFromAPI`, `updatePollFromAPI`, `getPollEndsAt` | Stand vom Server holen (Rückfall Helix bei 404), in interne Form bringen, aktive Poll aufbauen/aktualisieren, Endzeit bestimmen; ohne gültigen Stand letzten Stand halten |
@@ -57,11 +58,12 @@ Chat: Normalfall nennt Sieger und, wenn vorhanden, Zweitplatzierten, sortiert na
 ## Schnittstellen
 | Ziel | Aufruf | Daten |
 |---|---|---|
-| Lokaler Auth-Server | `GET http://localhost:3000/token` | JSON-Felder `access_token`, `client_id`, `broadcaster_id` (Stand der Anbindung: Abschnitt „Integration mit dem Server“) |
-| Lokaler Auth-Server | `GET http://localhost:3000/api/twitch/poll/current` | `{status: 'WAITING'}` oder `pollId`, `title`, `status`, `choices[{id, title, votes, …}]`, `endsAt`, `startedAt`, `duration`, weitere Felder (Server-Spec) |
+| Lokaler Auth-Server | `GET http://localhost:3000/token` (mit Kennung, s. u.) | JSON-Felder `access_token`, `client_id`, `broadcaster_id` (Stand der Anbindung: Abschnitt „Integration mit dem Server“) |
+| Lokaler Auth-Server | `GET http://localhost:3000/api/twitch/poll/current` (mit Kennung, s. u.) | `{status: 'WAITING'}` oder `pollId`, `title`, `status`, `choices[{id, title, votes, …}]`, `endsAt`, `startedAt`, `duration`, weitere Felder (Server-Spec) |
 | Twitch (Legacy) | `GET https://api.twitch.tv/helix/users` | Benutzer-ID, nur bei passendem Konfigurationsplatzhalter |
 | Twitch (Legacy) | `GET https://api.twitch.tv/helix/polls?broadcaster_id=…` | nur nach 404 vom Server |
 | Twitch (Legacy) | `POST https://api.twitch.tv/helix/chat/messages` | nur mit `WIDGET_CHAT_MESSAGE: true`; `broadcaster_id`, `sender_id` (beide Broadcaster-ID), `message` |
+Kennung (seit 1.1.1, Issue #11): Jede Anfrage an den Server trägt die Abfrageparameter `client=spargelpoll&client_version=<WIDGET_VERSION>` (Server-Spec `verbraucher-kennung.md`). Die Angabe ist freiwillig; ein älterer Server übergeht sie, eine ungültige Angabe ändert die Antwort nicht. Anfragen an Twitch tragen sie nicht.
 Twitch-Header: `Authorization: Bearer <ACCESS_TOKEN>`, `Client-Id: <CLIENT_ID>`; Chat zusätzlich JSON-Content-Type. Scopes nur für die Legacy-Wege: `channel:read:polls` (oder `channel:manage:polls`) und `user:write:chat`.
 
 ## Auth-Server
@@ -77,13 +79,13 @@ Server: [`BombingFritz/Twitch-Companion-JS-server`](https://github.com/BombingFr
 
 | Punkt | Stand |
 |---|---|
-| Verträge | `/token`: Server-ADR 0013 und 0024, Endpunkttabelle in dessen `docs/ARCHITEKTUR.md`. Abstimmung und Ergebniszeile: Server-Spec [`docs/specs/wetten-abstimmungen.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/specs/wetten-abstimmungen.md), Schritte 2 und 3. Abstimmungen, die ein lokales Programm über den Server startet (z. B. die RimWorld-Mod): Server-Spec [`chat-bruecke.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/specs/chat-bruecke.md), Teil C; für SpargelPoll sind das gewöhnliche Twitch-Abstimmungen |
-| Zuletzt geprüfter Serverstand | `main` bei `dc5bf13` (01.12.2026, nach dem Umbau in Kern und Module, Server-ADR 0027), Code und Doku gelesen, nicht ausgeführt. Endpunkt, Felder, `/token` und der Text der Ergebniszeile unverändert gegenüber `ebbb62b`; der Endpunkt liegt jetzt in `modules/predictions/`. Mindeststand: Server-Release 1.2.0 (enthält `ebbb62b`). Die Vorabversion 1.3.0-alpha.1 hat dieselbe Schnittstelle |
-| Genutzt (1.1.0) | `GET /token` nur noch für Legacy-Wege, bei Bedarf (`access_token`, `client_id`, `broadcaster_id`); `GET /api/twitch/poll/current` im bisherigen Takt (ADR 0009). Ergebniszeile sendet der Server (Schalter `results poll on\|off`, seit Server 1.2.0 Vorgabe an; nur ausschalten, solange noch ein SpargelPoll vor 0.9.0 läuft) |
+| Verträge | `/token`: Server-ADR 0013 und 0024, Endpunkttabelle in dessen `docs/ARCHITEKTUR.md`. Abstimmung und Ergebniszeile: Server-Spec [`docs/specs/wetten-abstimmungen.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/specs/wetten-abstimmungen.md), Schritte 2 und 3. Kennung: Server-Spec [`verbraucher-kennung.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/specs/verbraucher-kennung.md), Schritt 1 (Server-PR #151, `main` bei `eb3f6b3`), Übersicht für Verbraucher in [`docs/VERBRAUCHER.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/VERBRAUCHER.md). Abstimmungen, die ein lokales Programm über den Server startet (z. B. die RimWorld-Mod): Server-Spec [`chat-bruecke.md`](https://github.com/BombingFritz/Twitch-Companion-JS-server/blob/main/docs/specs/chat-bruecke.md), Teil C; für SpargelPoll sind das gewöhnliche Twitch-Abstimmungen |
+| Zuletzt geprüfter Serverstand | Für die Kennung (1.1.1): `main` bei `d95adf0` (05.12.2026), Spec und Doku gelesen, nicht ausgeführt. Die Kennung ist dort gemergt, aber noch in keinem Release (nach 1.3.0, CHANGELOG „Unreleased“); mit 1.3.0 und älter läuft das Widget unverändert, nur ohne Eintrag in der Webkonsole. Für Abstimmung und `/token`: `main` bei `dc5bf13` (01.12.2026, nach dem Umbau in Kern und Module, Server-ADR 0027), Code und Doku gelesen, nicht ausgeführt. Endpunkt, Felder, `/token` und der Text der Ergebniszeile unverändert gegenüber `ebbb62b`; der Endpunkt liegt jetzt in `modules/predictions/`. Mindeststand: Server-Release 1.2.0 (enthält `ebbb62b`). Die Vorabversion 1.3.0-alpha.1 hat dieselbe Schnittstelle |
+| Genutzt (1.1.1) | Kennung `client`/`client_version` an jeder Anfrage an den Server (seit 1.1.1). `GET /token` nur noch für Legacy-Wege, bei Bedarf (`access_token`, `client_id`, `broadcaster_id`); `GET /api/twitch/poll/current` im bisherigen Takt (ADR 0009). Ergebniszeile sendet der Server (Schalter `results poll on\|off`, seit Server 1.2.0 Vorgabe an; nur ausschalten, solange noch ein SpargelPoll vor 0.9.0 läuft) |
 | Legacy-Ausnahmen (direkt an Twitch, Übergang nach Server-Issue [#50](https://github.com/BombingFritz/Twitch-Companion-JS-server/issues/50)) | `GET /helix/polls` nur nach 404 vom Server (älterer Stand), bis zum Neuladen; `POST /helix/chat/messages` nur mit `WIDGET_CHAT_MESSAGE: true` (Vorgabe aus); `GET /helix/users` nur ohne `broadcaster_id` |
 | Laufender Server des Nutzers | im Stream vom 17./18.11.2026 `main` bei `32d9077` (Serverprotokoll, Issue #3); heutiger Stand nicht selbst geprüft |
 | Server-seitige Absicherungen | Seit Server 1.2.0 ersetzt das späte Ende einer früher begonnenen Abstimmung nicht mehr den Stand einer laufenden (Fall vom 17.11.2026); das Widget prüft dasselbe seit 1.0.1 selbst. Abstimmungen aus lokalen Programmen (RimWorld) zeigt SpargelPoll wie jede andere an (Nutzer, 01.12.2026) |
-| Integrations-Teststatus | 0.9.0: `test/widget-test.js` gegen nachgebildeten Server und Twitch (Headless-Chromium; Stand 1.1.0: 82 Prüfungen inklusive Demo und Darstellung, 0 FAIL; 1.1.0 im Stream am 02.12.2026 ohne Fehler (Nutzer); 1.0.0 im Live-Stream am 17./18.11.2026 erprobt (Nutzer, Serverprotokoll in Issue #3)). Nicht gegen den echten Server, nicht in OBS, nicht im Stream. `/token` mit 0.8.2 im Stream erprobt (Nutzer, 14.11.2026) |
+| Integrations-Teststatus | 0.9.0: `test/widget-test.js` gegen nachgebildeten Server und Twitch (Headless-Chromium; Stand 1.1.1: 87 Prüfungen inklusive Demo, Darstellung und Kennung, 0 FAIL; 1.1.0 im Stream am 02.12.2026 ohne Fehler (Nutzer); 1.0.0 im Live-Stream am 17./18.11.2026 erprobt (Nutzer, Serverprotokoll in Issue #3)). Nicht gegen den echten Server, nicht in OBS, nicht im Stream. `/token` mit 0.8.2 im Stream erprobt (Nutzer, 14.11.2026) |
 
 ## Konfiguration
 | Konstante | Wert | Bedeutung |
@@ -93,6 +95,7 @@ Server: [`BombingFritz/Twitch-Companion-JS-server`](https://github.com/BombingFr
 | `BROADCASTER_ID` | `''` | Kanal und Chat-Absender; wird vom Auth-Server gesetzt, manueller Eintrag hat Vorrang |
 | `TOKEN_ENDPOINT` | `http://localhost:3000/token` | Tokenquelle |
 | `POLL_ENDPOINT` | `http://localhost:3000/api/twitch/poll/current` | Stand der Abstimmung vom Server (ADR 0009) |
+| `CLIENT_NAME` | `spargelpoll` | Name der Kennung am Server (Konstante nach `CONFIG`, empfohlener Name laut Server-Spec) |
 | `WIDGET_CHAT_MESSAGE` | `false` | `true`: Widget sendet die Ergebniszeile selbst per Helix; nur für Server ohne Ergebniszeilen, nie zusammen mit `results poll on` |
 | `STALE_GRACE_MS` | `30000` | ohne gültigen Stand so lange nach Ablauf der Zeit warten, dann ohne Endsequenz ausblenden |
 | `AUTO_HIDE` | `true` | ohne Poll ausblenden; `false` = dauerhaft sichtbar (vor 0.9.5 blieb das Widget dann unsichtbar) |
@@ -104,7 +107,7 @@ Server: [`BombingFritz/Twitch-Companion-JS-server`](https://github.com/BombingFr
 | `AUTH_RETRY.REFRESH_COOLDOWN_MS` | `30000` | Mindestabstand zwischen zwei Token-Erneuerungen |
 Seit 0.8.2 stehen im HTML keine IDs mehr; sie kommen vom Auth-Server. Echte IDs gehören nie ins Repository.
 
-`WIDGET_VERSION` (Konstante nach `CONFIG`) wird beim Start geloggt, um prüfen zu können, welche Version OBS geladen hat. Bei jeder neuen Version anpassen.
+`WIDGET_VERSION` (Konstante nach `CONFIG`) wird beim Start geloggt und seit 1.1.1 als `client_version` an den Server gemeldet, um prüfen zu können, welche Version OBS geladen hat. Bei jeder neuen Version anpassen.
 
 ## Abhängigkeiten und andere Systeme
 Browser/OBS, `fetch`, Web Audio API, separater lokaler Auth-Server, Twitch Helix nur noch für die Legacy-Wege. Kein TTF-/TTS-Modul im Widget. `vc-init` ist eine Body-Klasse ohne passende eigene CSS-/JS-Verwendung im untersuchten Widget; ihre Herkunft ist unbekannt.

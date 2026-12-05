@@ -4,7 +4,7 @@
 Polls aus Twitch übernehmen.
 
 ## Verhalten
-Seit 1.1.0 holt das Widget beim Start keinen Token: Es fragt zuerst den Server. Token, Client-ID und Broadcaster-ID von lokalem /token (nicht zwischengespeichert) nur, wenn ein Legacy-Weg sie braucht (Rückfall auf Twitch, eigener Chat-Versand). Stand der Abstimmung per REST vom Server (`GET /api/twitch/poll/current`, ADR 0009) im aktiven/Idle-Intervall, Statusverarbeitung über Poll-ID. Kennt der Server die Adresse nicht (404), fragt das Widget bis zum Neuladen selbst `GET /helix/polls` (Legacy-Rückfall). Ist der Auth-Server beim Start nicht erreichbar, wird der Start nach 10 s, 30 s und danach alle 60 s wiederholt. Antwortet Twitch auf einem Legacy-Weg mit 401/403, holt das Widget einen neuen Token und wiederholt den Aufruf einmal.
+Seit 1.1.0 holt das Widget beim Start keinen Token: Es fragt zuerst den Server. Token, Client-ID und Broadcaster-ID von lokalem /token (nicht zwischengespeichert) nur, wenn ein Legacy-Weg sie braucht (Rückfall auf Twitch, eigener Chat-Versand). Stand der Abstimmung per REST vom Server (`GET /api/twitch/poll/current`, ADR 0009) im aktiven/Idle-Intervall, Statusverarbeitung über Poll-ID. Kennt der Server die Adresse nicht (404), fragt das Widget bis zum Neuladen selbst `GET /helix/polls` (Legacy-Rückfall). Ist der Auth-Server beim Start nicht erreichbar, wird der Start nach 10 s, 30 s und danach alle 60 s wiederholt. Antwortet Twitch auf einem Legacy-Weg mit 401/403, holt das Widget einen neuen Token und wiederholt den Aufruf einmal. Seit 1.1.1 trägt jede Anfrage an den Server die Kennung `client=spargelpoll&client_version=<WIDGET_VERSION>` (Server-Spec `verbraucher-kennung.md`, Issue #11).
 
 ## Nicht-Ziele
 Auth-Server implementieren; EventSub/IRC; Twitch im Normalbetrieb selbst fragen.
@@ -23,10 +23,11 @@ Auth-Server implementieren; EventSub/IRC; Twitch im Normalbetrieb selbst fragen.
 - Ein Endstatus mit anderer Poll-ID als der angezeigten (verspätetes Ende der vorigen Abstimmung) beendet die Darstellung nicht.
 - Ist der Server beim Start nicht erreichbar, wird der Fehler geloggt, „Auth-Server nicht erreichbar!“ angezeigt und der Start automatisch wiederholt (10 s, 30 s, dann alle 60 s).
 - Nach erfolgreichem Wiederholungsstart erscheint „Warte auf Abstimmung...“ und das Polling läuft normal.
+- Jede Anfrage an den Server (`/api/twitch/poll/current`, `/token`) trägt `client=spargelpoll` und `client_version` gleich `WIDGET_VERSION`; Anfragen an Twitch tragen sie nicht. Ein Server, der die Parameter übergeht, wird wie bisher bedient.
 - Bei 401/403 auf einem Legacy-Weg (Helix-Abfrage, Chat-Versand) wird der Token höchstens einmal je 30 s erneuert und der Aufruf genau einmal wiederholt.
 
 ## Berührte Dateien/Funktionen
-`SpargelPoll.html`: init, ensureTwitchAccess, prepareTwitchAccess, fetchAccessToken, applyTokenResponse, isConfigured, getUserId, scheduleInitRetry, requestNewToken, refreshAccessToken, twitchFetchWithRefresh, checkForActivePoll, fetchCurrentPoll, fromServerPoll, toCurrentPoll, keepOrGiveUp, handlePollFromAPI, updatePollFromAPI. Test: `test/widget-test.js`.
+`SpargelPoll.html`: serverUrl, init, ensureTwitchAccess, prepareTwitchAccess, fetchAccessToken, applyTokenResponse, isConfigured, getUserId, scheduleInitRetry, requestNewToken, refreshAccessToken, twitchFetchWithRefresh, checkForActivePoll, fetchCurrentPoll, fromServerPoll, toCurrentPoll, keepOrGiveUp, handlePollFromAPI, updatePollFromAPI. Test: `test/widget-test.js`.
 
 ## Status
 umgesetzt. Akzeptanzkriterien sind Prüfanforderungen, kein Nachweis einer hier durchgeführten Laufzeitprüfung.

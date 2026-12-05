@@ -38,17 +38,18 @@ function helixPoll(o) {
 async function open(browser, state, query) {
   const ctx = await browser.newContext({ viewport: { width: 800, height: 600 } });
   const page = await ctx.newPage();
-  state.tokenCalls = 0; state.serverCalls = 0; state.helixCalls = 0; state.chat = []; state.console = [];
+  state.tokenCalls = 0; state.serverCalls = 0; state.helixCalls = 0; state.chat = []; state.console = []; state.urls = [];
+  page.on('request', r => { if (!r.url().startsWith('file:')) state.urls.push(r.url()); });
   page.on('console', m => state.console.push(m.text()));
   page.on('pageerror', e => state.console.push('PAGEERROR ' + e.message));
   await page.clock.install({ time: T0 });
-  await page.route('http://localhost:3000/token', route => {
+  await page.route('http://localhost:3000/token**', route => {
     state.tokenCalls++;
     if (state.authDown) return route.abort();
     route.fulfill({ status: 200, contentType: 'application/json', headers: CORS,
       body: JSON.stringify({ access_token: 'tok', client_id: 'cid', broadcaster_id: '123', expires_at: new Date(T0 + 3600000).toISOString() }) });
   });
-  await page.route('http://localhost:3000/api/twitch/poll/current', route => {
+  await page.route('http://localhost:3000/api/twitch/poll/current**', route => {
     state.serverCalls++;
     if (state.serverDown) return route.abort();
     if (state.oldServer) return route.fulfill({ status: 404, body: 'Cannot GET', headers: CORS });
@@ -392,6 +393,33 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     await advance(page, 4000);
     ok((await chip()).includes('hurry'), 'Schild: bei 8 s rot');
     await page.context().close();
+  }
+
+  // 16) Kennung am Server (1.1.1, Issue #11, Server-Spec verbraucher-kennung.md): client und client_version an jeder Anfrage an den Server,
+  //     nicht an Twitch. Die Nachbildung übergeht die Parameter wie ein älterer Server; alle übrigen Tests laufen damit wie bisher.
+  {
+    const ident = (u, v) => { const q = new URL(u).searchParams; return q.get('client') === 'spargelpoll' && q.get('client_version') === v; };
+    const st = {};
+    st.poll = serverPoll({ now: T0, votes: [2, 1] });
+    const page = await open(browser, st);
+    await advance(page, 3000);
+    const version = await page.evaluate(() => WIDGET_VERSION);
+    const server = st.urls.filter(u => u.startsWith('http://localhost:3000/'));
+    ok(server.length >= 2 && server.every(u => ident(u, version)), `Kennung: alle ${server.length} Abfragen beim Server mit client=spargelpoll&client_version=${version}`);
+    ok(/^[0-9A-Za-z.+-]{1,32}$/.test(version), 'Kennung: Version erfüllt die Regel der Server-Spec');
+    ok(await visible(page), 'Kennung: Abstimmung wird trotz Zusatzparametern angezeigt');
+    await page.context().close();
+
+    // Älterer Server (404): Legacy-Rückfall mit /token; /token trägt die Kennung, Twitch nicht
+    const st2 = { oldServer: true };
+    st2.helix = helixPoll({ now: T0, votes: [1, 1] });
+    const p2 = await open(browser, st2);
+    await advance(p2, 3000);
+    const tok = st2.urls.filter(u => u.startsWith('http://localhost:3000/token'));
+    const twitch = st2.urls.filter(u => u.startsWith('https://api.twitch.tv/'));
+    ok(tok.length >= 1 && tok.every(u => ident(u, version)), 'Kennung: /token im Legacy-Rückfall mit Name und Version');
+    ok(twitch.length >= 1 && twitch.every(u => !/[?&]client(_version)?=/.test(u)), 'Kennung: Anfragen an Twitch ohne Kennung');
+    await p2.context().close();
   }
 
   await browser.close();

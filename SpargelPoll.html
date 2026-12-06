@@ -209,7 +209,7 @@
             POLL_CHECK_INTERVAL_ACTIVE: 2000,  // während aktiver Poll
             POLL_CHECK_INTERVAL_IDLE: 5000     // kein Poll aktiv
         };
-        const WIDGET_VERSION = '1.1.1'; // wird beim Start geloggt, um zu sehen, welche Version OBS geladen hat
+        const WIDGET_VERSION = '1.1.2'; // wird beim Start geloggt, um zu sehen, welche Version OBS geladen hat
         const CLIENT_NAME = 'spargelpoll'; // NEU (1.1.1): Kennung am Server (Server-Spec verbraucher-kennung.md, Issue #11)
 
         // NEU (1.1.1): hängt Name und Version an jede Anfrage an den Server; ältere Server übergehen die Angabe
@@ -228,6 +228,24 @@
         let resultSoundPlayed = false;
         let pollSource = 'server';   // NEU (0.9.0): 'server' oder 'helix' (Legacy-Rückfall nach 404 bis zum Neuladen)
         let lastPollWarning = '';    // NEU (0.9.0): gleiche Warnung nur einmal loggen
+        let clockOffsetMs = 0;       // NEU (1.1.2): Twitch-Zeit minus PC-Zeit laut Server; 0 = kein Ausgleich
+        let clockOffsetNote = '';    // NEU (1.1.2): zuletzt geloggter Stand des Ausgleichs
+        const CLOCK_OFFSET_MAX_MS = 20000; // NEU (1.1.2): größere Beträge nicht ausgleichen (Server-Spec wetten-abstimmungen.md, „Zeitversatz der PC-Uhr“)
+
+        // NEU (1.1.2): Zeitversatz aus der Antwort des Servers übernehmen (Issue #14). Ausgeglichen wird nur eine Zahl mit
+        // Betrag bis CLOCK_OFFSET_MAX_MS; fehlt das Feld, ist es null, keine Zahl oder zu groß, rechnet das Widget wie bisher.
+        function applyClockOffset(data) {
+            const v = data ? data.clockOffsetMs : undefined;
+            const isNumber = typeof v === 'number' && Number.isFinite(v);
+            clockOffsetMs = isNumber && Math.abs(v) <= CLOCK_OFFSET_MAX_MS ? v : 0;
+            const note = clockOffsetMs
+                ? 'Ausgleich: PC-Uhr geht ' + (Math.abs(clockOffsetMs) / 1000).toFixed(1) + ' s ' + (clockOffsetMs > 0 ? 'nach' : 'vor')
+                : (isNumber && v !== 0 ? 'kein Ausgleich: Versatz ' + (v / 1000).toFixed(1) + ' s über ' + (CLOCK_OFFSET_MAX_MS / 1000) + ' s' : '');
+            if (note !== clockOffsetNote) {
+                clockOffsetNote = note;
+                if (note) console.log('[UHR] ' + note);
+            }
+        }
 
 
         // ===== Darstellung 1.0: Stange stufenlos nach Prozent, Ergebnis-Banner, Statusschild =====
@@ -649,7 +667,8 @@
         }
         function updateTimer() {
             if (!pollEndTime) return;
-            const remaining = Math.max(0, Math.ceil((pollEndTime - new Date()) / 1000));
+            // 1.1.2: Restzeit nach Twitch-Zeit = Ende minus (PC-Zeit + Versatz); ohne gültigen Versatz ist er 0
+            const remaining = Math.max(0, Math.ceil((pollEndTime - (Date.now() + clockOffsetMs)) / 1000));
             document.getElementById('timer').textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
             const chip = document.getElementById('statusChip');
             chip.classList.toggle('pulse', remaining > 0 && remaining <= 15);
@@ -736,7 +755,9 @@
                 const response = await fetch(serverUrl(CONFIG.POLL_ENDPOINT), { cache: 'no-store' });
                 if (response.status !== 404) {
                     if (!response.ok) { warnPollOnce('Server antwortet mit HTTP ' + response.status); return null; }
-                    const poll = fromServerPoll(await response.json());
+                    const data = await response.json();
+                    applyClockOffset(data);
+                    const poll = fromServerPoll(data);
                     if (!poll) warnPollOnce('Serverantwort ohne pollId oder choices');
                     return poll;
                 }

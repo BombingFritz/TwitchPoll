@@ -380,6 +380,39 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     await page.context().close();
   }
 
+  // 17) Zeitversatz der PC-Uhr (1.1.2, Issue #14): PC-Uhr geht 8 s nach, Twitch schließt in 30 s
+  {
+    const st = {};
+    const page = await open(browser, st);
+    await advance(page, 500);
+    const pc = await now(page);
+    st.poll = Object.assign(serverPoll({ now: pc + 8000, left: 30 }), { clockOffsetMs: 8000, clockOffsetAt: new Date(pc).toISOString() });
+    await advance(page, 5500);
+    const chip = () => page.evaluate(() => document.getElementById('statusChip').className);
+    let t = seconds(await text(page, '#timer'));
+    ok(t >= 23 && t <= 25, `Versatz +8 s: Restzeit nach Twitch-Zeit (${t} s statt 33 s ohne Ausgleich)`);
+    await advance(page, 10000);
+    t = seconds(await text(page, '#timer'));
+    ok((await chip()).includes('pulse') && !(await chip()).includes('hurry'), `Versatz +8 s: pulsiert nach Twitch-Zeit (${t} s)`);
+    await advance(page, 5000);
+    ok((await chip()).includes('hurry'), 'Versatz +8 s: rot nach Twitch-Zeit');
+    st.poll = Object.assign({}, st.poll, { clockOffsetMs: 0 });
+    await advance(page, 2500);
+    t = seconds(await text(page, '#timer'));
+    ok(t >= 13 && t <= 15, `Neuer Versatz gilt ab der nächsten Abfrage (${t} s)`);
+    await page.context().close();
+  }
+  for (const [label, extra] of [['fehlt', {}], ['null', { clockOffsetMs: null, clockOffsetAt: null }], ['keine Zahl', { clockOffsetMs: '8000' }], ['über 20 s', { clockOffsetMs: 25000 }]]) {
+    const st = {};
+    const page = await open(browser, st);
+    await advance(page, 500);
+    st.poll = Object.assign(serverPoll({ now: await now(page), left: 30 }), extra);
+    await advance(page, 5500);
+    const t = seconds(await text(page, '#timer'));
+    ok(t >= 24 && t <= 26, `Versatz ${label}: kein Ausgleich (${t} s)`);
+    await page.context().close();
+  }
+
   // 14) Statusschild (1.0): pulsiert in den letzten 15 s, rot in den letzten 10 s
   {
     const st = {};

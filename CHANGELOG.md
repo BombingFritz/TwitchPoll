@@ -5,6 +5,13 @@ Frühere Dateistände vor 0.8.0 (u. a. „v7“, „v8“, „StablePolln_v7f“
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-06
+
+Geprüft mit `npm test` (95 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.1.1 scheitern die neuen Prüfungen zum Ausgleich. Nicht gegen den echten Server, nicht in OBS.
+
+### Fixed
+- Restzeit im Statusschild bei falsch gehender PC-Uhr (Issue #14): Das Widget gleicht den Zeitversatz aus, den der Server misst (`clockOffsetMs`, Server-Issue #77, Server-PR #154). Ging die Uhr nach, zeigte das Schild beim Ende noch Sekunden, und Pulsieren und Rot kamen zu spät (Stream 18./19.11.2026: 8,6 s). Kein Ausgleich, wenn der Server den Wert nicht liefert, er `null` oder keine Zahl ist oder sein Betrag über 20 s liegt; ein neuer Wert gilt ab der nächsten Abfrage.
+
 ## [1.1.1] - 2026-12-05
 
 Geprüft mit `npm test` (87 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.1.0 scheitern die neuen Prüfungen zur Kennung. Nicht gegen den echten Server, nicht in OBS.

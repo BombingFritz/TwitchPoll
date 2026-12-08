@@ -5,6 +5,25 @@ Frühere Dateistände vor 0.8.0 (u. a. „v7“, „v8“, „StablePolln_v7f“
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
+Geprüft mit `npm test` (116 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.1.2 scheitern die neuen Prüfungen. Nicht gegen den echten Server, nicht in OBS. Im Bild ändert sich nichts.
+
+### Added
+- Meldungen ins Server-Log (Issue #16, Server-Spec `widget-meldungen.md`, Server-Issue #100). Gemeldet werden:
+  - Start mit Version
+  - „Server war nicht erreichbar seit …, wieder erreichbar“
+  - Rückfall auf Twitch
+  - ungültige Antworten des Servers
+  - Ausblenden ohne Ende
+  - Fehler der Legacy-Wege
+  - Änderungen am Uhr-Ausgleich
+- Debug-Modus über den Schalter in der Webkonsole des Servers: Im Debug-Modus meldet das Widget zusätzlich den Ablauf jeder Abstimmung (erkannt, beendet, Ergebnis, ausgeblendet). Den Schalter liest es beim Start und jede Minute.
+- Keine Zuschauernamen, keine Tokens; gleiche Meldungen höchstens einmal je Minute, höchstens 20 je Minute, Pause bei 429. Ein älterer Server ohne den Endpunkt (404) bekommt keine weiteren Versuche, das Widget loggt dann nur lokal.
+
+### Dokumentiert
+- Spec `meldungen.md`; `AGENTS.md`, ARCHITEKTUR, README, OFFEN (Debug-Modus erledigt, Skins jetzt als 1.3 geplant).
+
 ## [1.1.2] - 2026-12-06
 
 Geprüft mit `npm test` (95 Prüfungen, 0 FAIL) gegen nachgebildeten Server und Twitch; gegen 1.1.1 scheitern die neuen Prüfungen zum Ausgleich. Nicht gegen den echten Server, nicht in OBS.

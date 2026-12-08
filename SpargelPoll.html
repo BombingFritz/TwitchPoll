@@ -201,6 +201,9 @@
             BROADCASTER_ID: '', // wird automatisch vom Auth-Server geholt; nur bei Bedarf manuell eintragen
             TOKEN_ENDPOINT: 'http://localhost:3000/token', // Auth-Server Endpunkt
             POLL_ENDPOINT: 'http://localhost:3000/api/twitch/poll/current', // NEU (0.9.0): Stand der Abstimmung vom Server (fragt Twitch nicht)
+            WIDGET_LOG_ENDPOINT: 'http://localhost:3000/api/widget/log', // NEU (1.2.0): Meldungen ins Server-Log (Server-Spec widget-meldungen.md)
+            WIDGET_SETTINGS_ENDPOINT: 'http://localhost:3000/api/widget/settings', // NEU (1.2.0): Debug-Schalter aus der Webkonsole
+            WIDGET_SETTINGS_REFRESH_MS: 60000, // NEU (1.2.0): so oft den Debug-Schalter lesen
             WIDGET_CHAT_MESSAGE: false, // NEU (0.9.0): true = Widget sendet die Ergebniszeile selbst; nur für Server ohne Ergebniszeilen, nie zusammen mit "results poll on"
             STALE_GRACE_MS: 30000, // NEU (0.9.0): so lange nach Ablauf der Zeit ohne gültigen Stand warten, dann ohne Endsequenz ausblenden
             AUTO_HIDE: true, // Widget blendet sich aus, wenn keine Poll läuft
@@ -209,7 +212,7 @@
             POLL_CHECK_INTERVAL_ACTIVE: 2000,  // während aktiver Poll
             POLL_CHECK_INTERVAL_IDLE: 5000     // kein Poll aktiv
         };
-        const WIDGET_VERSION = '1.1.2'; // wird beim Start geloggt, um zu sehen, welche Version OBS geladen hat
+        const WIDGET_VERSION = '1.2.0'; // wird beim Start geloggt, um zu sehen, welche Version OBS geladen hat
         const CLIENT_NAME = 'spargelpoll'; // NEU (1.1.1): Kennung am Server (Server-Spec verbraucher-kennung.md, Issue #11)
 
         // NEU (1.1.1): hängt Name und Version an jede Anfrage an den Server; ältere Server übergehen die Angabe
@@ -230,6 +233,86 @@
         let lastPollWarning = '';    // NEU (0.9.0): gleiche Warnung nur einmal loggen
         let clockOffsetMs = 0;       // NEU (1.1.2): Twitch-Zeit minus PC-Zeit laut Server; 0 = kein Ausgleich
         let clockOffsetNote = '';    // NEU (1.1.2): zuletzt geloggter Stand des Ausgleichs
+        // NEU (1.2.0): Meldungen ins Server-Log (Issue #16, Server-Spec widget-meldungen.md)
+        const REMOTE_LOG_PER_MINUTE = 20;     // Obergrenze des Servers je Widget und Minute
+        const REMOTE_LOG_DEDUP_MS = 60000;    // gleiche Meldung höchstens einmal je Minute
+        const REMOTE_LOG_MAX_CHARS = 280;     // der Server kürzt ab 300 Zeichen
+        let remoteLogAvailable = true;        // false nach 404 (älterer Server): dann nur noch lokal
+        let remoteLogPausedUntil = 0;         // nach 429 bis retryAfterS
+        let remoteLogTimes = [];              // Zeitpunkte der gesendeten Meldungen (letzte Minute)
+        const remoteLogLastSent = {};         // Text -> Zeitpunkt, zum Entdoppeln
+        let widgetDebug = false;              // Debug-Schalter der Webkonsole
+        let widgetSettingsAvailable = true;   // false nach 404
+        let widgetSettingsTimer = null;
+        let serverDownSince = 0;              // seit wann der Server nicht erreichbar ist (0 = erreichbar)
+
+        // Meldung an den Server schicken; lokal steht sie ohnehin in der Konsole. Keine Zuschauernamen, keine Tokens.
+        // debug nur bei eingeschaltetem Schalter. Fehlt der Endpunkt (404), bleibt alles lokal.
+        function reportToServer(level, message) {
+            if (DEMO || !remoteLogAvailable) return;
+            if (level === 'debug' && !widgetDebug) return;
+            const now = Date.now();
+            if (now < remoteLogPausedUntil) return;
+            const text = String(message).replace(/\s+/g, ' ').trim().slice(0, REMOTE_LOG_MAX_CHARS);
+            if (!text) return;
+            const key = level + '|' + text;
+            if (remoteLogLastSent[key] && now - remoteLogLastSent[key] < REMOTE_LOG_DEDUP_MS) return;
+            remoteLogTimes = remoteLogTimes.filter(t => now - t < 60000);
+            if (remoteLogTimes.length >= REMOTE_LOG_PER_MINUTE) return;
+            remoteLogTimes.push(now);
+            remoteLogLastSent[key] = now;
+            fetch(serverUrl(CONFIG.WIDGET_LOG_ENDPOINT), {
+                method: 'POST', cache: 'no-store',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ level: level, message: text })
+            }).then(async response => {
+                if (response.status === 404) {
+                    remoteLogAvailable = false;
+                    console.info('[LOG] Server nimmt keine Widget-Meldungen an (älterer Stand) - Meldungen nur noch lokal.');
+                    return;
+                }
+                const data = await response.json().catch(() => null);
+                if (data && typeof data.debug === 'boolean') setWidgetDebug(data.debug);
+                if (response.status === 429) {
+                    const wait = data && Number.isFinite(data.retryAfterS) ? data.retryAfterS : 60;
+                    remoteLogPausedUntil = Date.now() + wait * 1000;
+                    console.warn('[LOG] Zu viele Meldungen an den Server, Pause ' + wait + ' s.');
+                }
+            }).catch(() => { /* Server nicht erreichbar: Meldung bleibt lokal */ });
+        }
+
+        function setWidgetDebug(on) {
+            if (on === widgetDebug) return;
+            widgetDebug = on;
+            console.log('[LOG] Debug-Meldungen an den Server ' + (on ? 'an' : 'aus') + ' (Schalter in der Webkonsole).');
+        }
+
+        // Debug-Schalter lesen: beim Start und danach jede Minute (GET /api/widget/settings)
+        async function refreshWidgetSettings() {
+            if (DEMO || !widgetSettingsAvailable) return;
+            try {
+                const response = await fetch(serverUrl(CONFIG.WIDGET_SETTINGS_ENDPOINT), { cache: 'no-store' });
+                if (response.status === 404) {
+                    widgetSettingsAvailable = false;
+                    clearInterval(widgetSettingsTimer);
+                    return;
+                }
+                if (!response.ok) return;
+                const data = await response.json();
+                if (data && typeof data.debug === 'boolean') setWidgetDebug(data.debug);
+            } catch (error) { /* Server nicht erreichbar: Stand bleibt */ }
+        }
+        function startWidgetSettings() {
+            if (DEMO || widgetSettingsTimer) return;
+            widgetSettingsTimer = setInterval(refreshWidgetSettings, CONFIG.WIDGET_SETTINGS_REFRESH_MS);
+        }
+
+        // Titel für Meldungen kürzen (Titel und Optionen legt der Kanal fest, keine Zuschauernamen)
+        function shortTitle(text) {
+            const t = String(text || '');
+            return '„' + (t.length > 60 ? t.slice(0, 59) + '…' : t) + '“';
+        }
+
         const CLOCK_OFFSET_MAX_MS = 20000; // NEU (1.1.2): größere Beträge nicht ausgleichen (Server-Spec wetten-abstimmungen.md, „Zeitversatz der PC-Uhr“)
 
         // NEU (1.1.2): Zeitversatz aus der Antwort des Servers übernehmen (Issue #14). Ausgeglichen wird nur eine Zahl mit
@@ -243,7 +326,7 @@
                 : (isNumber && v !== 0 ? 'kein Ausgleich: Versatz ' + (v / 1000).toFixed(1) + ' s über ' + (CLOCK_OFFSET_MAX_MS / 1000) + ' s' : '');
             if (note !== clockOffsetNote) {
                 clockOffsetNote = note;
-                if (note) console.log('[UHR] ' + note);
+                if (note) { console.log('[UHR] ' + note); reportToServer('info', 'Uhr: ' + note); }
             }
         }
 
@@ -466,6 +549,7 @@
                 return true;
             } catch (error) {
                 console.error('[AUTH] ❌ Token-Erneuerung fehlgeschlagen:', error);
+                reportToServer('error', 'Token-Erneuerung für den Rückfall auf Twitch fehlgeschlagen: ' + error.message);
                 return false;
             }
         }
@@ -526,6 +610,7 @@
             if (DEMO) { console.log('[DEMO] Keine Chat-Nachricht im Demo-Modus.'); return; }
             if ((await ensureTwitchAccess(false)) !== 'ok' || !CONFIG.ACCESS_TOKEN || !CONFIG.BROADCASTER_ID) {
                 console.warn('[CHAT] Kein Access-Token oder keine Broadcaster-ID vorhanden - Nachricht wird nicht gesendet.');
+                reportToServer('error', 'Ergebniszeile nicht gesendet: kein Token oder keine Broadcaster-ID');
                 console.error('[CHAT] ❌ Nachricht NICHT gesendet. Text zum manuellen Posten:', message);
                 return;
             }
@@ -547,6 +632,7 @@
                 if (!response.ok) {
                     const errorText = await response.text();
                     console.error(`[CHAT] ❌ Senden fehlgeschlagen (HTTP ${response.status}): ${errorText}`);
+                    reportToServer('error', 'Ergebniszeile nicht gesendet (Twitch HTTP ' + response.status + ')');
                     if (response.status === 401 || response.status === 403) {
                         console.error('[CHAT] ℹ️ Hinweis: Zum Senden von Chat-Nachrichten benötigt der Access-Token ' +
                             'den Scope "user:write:chat". Bitte im Auth-Server ergänzen und den Token neu autorisieren.');
@@ -561,10 +647,12 @@
                     console.log('%c✅ Chat-Nachricht gesendet', 'color:#4a7c23;font-weight:bold;', message);
                 } else {
                     console.warn('[CHAT] ⚠️ Twitch hat die Nachricht angenommen, aber nicht gesendet (z.B. Chat-Filter):', data);
+                    reportToServer('error', 'Ergebniszeile von Twitch angenommen, aber nicht gesendet (z. B. Chat-Filter)');
                     console.error('[CHAT] ❌ Nachricht NICHT gesendet. Text zum manuellen Posten:', message);
                 }
             } catch (error) {
                 console.error('[CHAT] ❌ Fehler beim Senden der Chat-Nachricht:', error);
+                reportToServer('error', 'Ergebniszeile nicht gesendet: ' + error.message);
                 console.error('[CHAT] ❌ Nachricht NICHT gesendet. Text zum manuellen Posten:', message);
             }
         }
@@ -591,6 +679,7 @@
                 return true;
             } catch (error) {
                 console.error('❌ Fehler beim Token-Holen:', error);
+                reportToServer('error', 'Token-Abruf für den Rückfall auf Twitch fehlgeschlagen: ' + error.message);
                 if (showOnScreen) document.getElementById('pollQuestion').textContent = 'Auth-Server nicht erreichbar!';
                 return false;
             }
@@ -614,6 +703,7 @@
             }
             if (!isConfigured(CONFIG.CLIENT_ID)) {
                 console.error('❌ CLIENT_ID fehlt: Der Auth-Server liefert keine client_id (Server aktualisieren) und in CONFIG ist keine eingetragen.');
+                reportToServer('error', 'Rückfall auf Twitch nicht möglich: Client-ID fehlt');
                 show('Konfiguration fehlt!');
                 return 'config';
             }
@@ -687,9 +777,15 @@
             setChip('done', 'Beendet');
             renderPoll(currentPoll, false);
             resultSoundPlayed = false;
+            const totalVotes = currentPoll.options.reduce((sum, o) => sum + o.votes, 0);
+            reportToServer('debug', 'Abstimmung beendet (' + poll.status + '): ' + shortTitle(currentPoll.question) + ', ' + totalVotes + ' Stimmen');
             setTimeout(() => {
                 const options = calculatePercentages(currentPoll.options);
-                showResult(options, findWinner(options));
+                const winner = findWinner(options);
+                showResult(options, winner);
+                reportToServer('debug', winner
+                    ? 'Ergebnis: Sieger ' + shortTitle(winner.name) + ' mit ' + winner.percentage + ' %'
+                    : 'Ergebnis: Gleichstand' + (totalVotes === 0 ? ' (keine Stimmen)' : ''));
                 triggerResultSound();
                 const chatMessage = generateResultChatMessage(currentPoll.question, currentPoll.options);
                 if (CONFIG.WIDGET_CHAT_MESSAGE) {
@@ -700,6 +796,7 @@
                     console.log('%c📢 Ergebniszeile (sendet der Server, Schalter "results poll"; das Widget sendet nicht):', 'color:#4a7c23;font-weight:bold;', chatMessage);
                 }
                 setTimeout(() => {
+                    reportToServer('debug', 'Ergebnis ausgeblendet, warte auf die nächste Abstimmung');
                     hideWhenNoPoll();
                     currentPoll = null;
                     currentPollId = null;
@@ -740,10 +837,15 @@
             };
         }
 
-        function warnPollOnce(message) {
+        function warnPollOnce(message, remote = true) {
             if (message === lastPollWarning) return;
             lastPollWarning = message;
             console.warn('[POLL] ⚠️ ' + message + ' - letzter Stand bleibt.');
+            if (remote) reportToServer('warn', message + ' - letzter Stand bleibt');   // 1.2.0
+        }
+        // NEU (1.2.0): Rückfall auf Twitch melden (ein älterer Server nimmt die Meldung meist selbst nicht an)
+        function reportFallback() {
+            reportToServer('warn', 'Server kennt den Abstimmungs-Endpunkt nicht (404, älterer Stand): Rückfall auf Twitch bis zum Neuladen');
         }
 
         // NEU (0.9.0): Holt den Stand der Abstimmung vom Server. Kennt der Server die Adresse nicht (404, älterer Stand),
@@ -763,6 +865,7 @@
                 }
                 pollSource = 'helix';
                 console.warn('[POLL] ⚠️ Der Server kennt ' + CONFIG.POLL_ENDPOINT + ' nicht (älterer Stand). Rückfall bis zum Neuladen: Das Widget fragt Twitch selbst (GET /helix/polls).');
+                reportFallback();
             }
             // Legacy-Rückfall für Server ohne /api/twitch/poll/current; Token und IDs erst jetzt (1.1.0)
             if ((await ensureTwitchAccess(false)) !== 'ok') { warnPollOnce('Kein Twitch-Zugang für den Rückfall (Token oder IDs fehlen)'); return null; }
@@ -783,6 +886,7 @@
             if (!currentPoll || currentPoll.ended || pollEndedInProgress) return;
             if (!pollEndTime || Date.now() - pollEndTime.getTime() < CONFIG.STALE_GRACE_MS) return;
             console.warn('[POLL] ⚠️ Kein Ende der Abstimmung erhalten, Zeit seit mehr als ' + (CONFIG.STALE_GRACE_MS / 1000) + ' s abgelaufen - Widget blendet aus.');
+            reportToServer('warn', 'Kein Ende der Abstimmung ' + shortTitle(currentPoll.question) + ' erhalten, ' + (CONFIG.STALE_GRACE_MS / 1000) + ' s nach Ablauf ausgeblendet');
             hideWhenNoPoll();
             currentPoll = null;
             currentPollId = null;
@@ -794,10 +898,21 @@
         async function checkForActivePoll() {
             try {
                 let poll = null;
+                let fetchFailed = false;
                 try {
                     poll = await fetchCurrentPoll();
                 } catch (error) {
-                    warnPollOnce('Abfrage fehlgeschlagen (' + error.message + ')');
+                    fetchFailed = true;
+                    // 1.2.0: Server nicht erreichbar; melden lässt sich das erst, wenn er wieder antwortet
+                    if (pollSource === 'server' && !serverDownSince) serverDownSince = Date.now();
+                    warnPollOnce('Abfrage fehlgeschlagen (' + error.message + ')', pollSource !== 'server');
+                }
+                if (!fetchFailed && serverDownSince) {
+                    const since = new Date(serverDownSince).toLocaleTimeString('de-DE');
+                    const secs = Math.round((Date.now() - serverDownSince) / 1000);
+                    serverDownSince = 0;
+                    console.log('[POLL] ✅ Server wieder erreichbar (nicht erreichbar seit ' + since + ', ' + secs + ' s).');
+                    reportToServer('warn', 'Server war nicht erreichbar seit ' + since + ' (' + secs + ' s), wieder erreichbar');
                 }
                 if (!poll) { updateStatus(false); keepOrGiveUp(); return; }
                 updateStatus(true);
@@ -846,6 +961,9 @@
             currentPoll = toCurrentPoll(poll, false);
             const endsAt = getPollEndsAt(poll);
             if (endsAt) startTimer(endsAt);
+            const left = endsAt ? Math.round((new Date(endsAt) - (Date.now() + clockOffsetMs)) / 1000) : null;
+            reportToServer('debug', 'Abstimmung erkannt: ' + shortTitle(currentPoll.question) + ', ' + currentPoll.options.length + ' Optionen' +
+                (left !== null ? ', endet in ' + left + ' s' : '') + ', Quelle ' + (pollSource === 'server' ? 'Server' : 'Twitch'));
             renderPoll(currentPoll, true);
             showWidget();
         }
@@ -963,10 +1081,18 @@
             if (probe.status === 404) {
                 pollSource = 'helix';
                 console.warn('[POLL] ⚠️ Der Server kennt ' + CONFIG.POLL_ENDPOINT + ' nicht (älterer Stand). Rückfall bis zum Neuladen: Das Widget fragt Twitch selbst (GET /helix/polls).');
+                reportFallback();
                 const access = await ensureTwitchAccess(true);
                 if (access === 'unreachable') { scheduleInitRetry(); return; }
                 if (access !== 'ok') return;
             }
+
+            // NEU (1.2.0): Debug-Schalter lesen und Start mit Version melden
+            await refreshWidgetSettings();
+            startWidgetSettings();
+            reportToServer('info', 'SpargelPoll ' + WIDGET_VERSION + ' gestartet' +
+                (initRetryCount > 0 ? ' nach ' + initRetryCount + ' Wiederholung(en), Server war beim Laden nicht erreichbar' : '') +
+                (pollSource === 'helix' ? ', Rückfall auf Twitch' : '') + (widgetDebug ? ', Debug-Meldungen an' : ''));
 
             // NEU (v3): Nach erfolgreichem Start-Retry Hinweistext zurücksetzen
             if (initRetryCount > 0) {

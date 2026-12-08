@@ -19,6 +19,7 @@ SpargelPoll ist ein eigenständiges OBS-Anzeige-Widget und Verbraucher des Serve
 ## Schnittstellen zum Server
 - Maßgeblich ist die vereinbarte Server-Spec für den tatsächlich genutzten Serverstand. Ein Featurebranch, offener PR oder vorgeschlagener Endpunkt ist kein Vertrag.
 - Der Abschnitt „Integration mit dem Server“ in `docs/ARCHITEKTUR.md` nennt Spec, zuletzt geprüften Serverstand, benötigte Fähigkeiten, Legacy-Ausnahmen und Integrations-Teststatus. Bei jeder Änderung der Anbindung nachziehen. Keinen Mindeststand als getestet angeben, wenn nur ein neuerer Commit geprüft wurde.
+- Fehler und wichtige Hinweise zusätzlich über `reportToServer()` ins Server-Log melden, Einzelheiten zur Fehlersuche als `debug` (nur bei eingeschaltetem Schalter der Webkonsole). Keine Zuschauernamen, keine Tokens (Spec `meldungen.md`).
 - Keine künftigen Felder oder Ereignisse voraussetzen, bestehende nicht umdeuten. Unbekannte Zusatzfelder tolerieren; fehlende Pflichtfelder und veraltete Stände kontrolliert behandeln.
 - Im Normalbetrieb keinen eigenen Zustand parallel zum Server erfinden. Ein klar gekennzeichneter Demo-Modus mit synthetischen Daten ist erlaubt und löst keine echten Aktionen aus.
 - Keine neuen direkten Twitch-Aufrufe und keine neue Token-Weitergabe als Ersatz für fehlende Serverfähigkeiten. Bestehende direkte Aufrufe (Legacy-Ausnahmen) nicht spontan entfernen, sondern nur mit Auftrag migrieren.

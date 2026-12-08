@@ -15,6 +15,7 @@ Das Widget ist eine einzelne HTML-Datei (`SpargelPoll.html`) mit eingebettetem C
 - Ergebnis-Sound per Web Audio API, genau einmal je Umfrage-Ende.
 - Ergebnisnachricht im Chat („Den längsten Spargel hat …“ bzw. Gleichstand), gesendet vom Server beim Ende der Umfrage.
 - Blendet sich ohne aktive Umfrage automatisch aus.
+- Meldet Fehler und wichtige Hinweise ins Log des Servers; mit dem Schalter „Debug-Meldungen der Widgets“ in der Webkonsole zusätzlich den Ablauf jeder Abstimmung (Server mit Widget-Meldungen, nach 1.3.0).
 
 ## Demo und Design-Vergleich
 

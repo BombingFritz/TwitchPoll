@@ -55,6 +55,25 @@ async function open(browser, state, query) {
     if (state.oldServer) return route.fulfill({ status: 404, body: 'Cannot GET', headers: CORS });
     route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(state.poll || { status: 'WAITING' }) });
   });
+  // Meldungen und Debug-Schalter (1.2.0, Server-Spec widget-meldungen.md); noWidgetLog = älterer Server (404)
+  state.widgetLog = []; state.widgetLogTries = 0; state.settingsCalls = 0;
+  await page.route('http://localhost:3000/api/widget/log**', route => {
+    const req = route.request();
+    state.widgetLogTries++;
+    if (state.noWidgetLog) return route.fulfill({ status: 404, body: 'Cannot POST', headers: CORS });
+    const body = JSON.parse(req.postData() || '{}');
+    state.widgetLog.push(Object.assign({}, body, { url: req.url(), contentType: req.headers()['content-type'] || '' }));
+    if (state.widgetLog429) {
+      state.widgetLog429 = false;
+      return route.fulfill({ status: 429, contentType: 'application/json', headers: CORS, body: JSON.stringify({ error: 'zu viele', retryAfterS: 30, debug: !!state.widgetDebug }) });
+    }
+    route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ ok: true, shown: body.level !== 'debug' || !!state.widgetDebug, debug: !!state.widgetDebug }) });
+  });
+  await page.route('http://localhost:3000/api/widget/settings**', route => {
+    state.settingsCalls++;
+    if (state.noWidgetLog) return route.fulfill({ status: 404, body: 'Cannot GET', headers: CORS });
+    route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ client: 'spargelpoll', debug: !!state.widgetDebug }) });
+  });
   await page.route('https://api.twitch.tv/helix/polls**', route => {
     state.helixCalls++;
     route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify({ data: state.helix ? [state.helix] : [] }) });
@@ -149,6 +168,11 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     ok(st.chat.length === 0, 'Vorgabe: Widget sendet keine Chat-Zeile');
     ok(st.tokenCalls === 0, 'Kein /token-Abruf während und nach der Endsequenz (Issue #5)');
     ok(st.console.some(l => l.includes('sendet der Server') && l.includes('Den längsten Spargel hat "Typ VII" mit 50 Prozent')), 'Ergebniszeile nur im Log, Text wie bisher');
+    const ver = await page.evaluate(() => WIDGET_VERSION);
+    ok(st.widgetLog.some(m => m.level === 'info' && m.message.startsWith('SpargelPoll ' + ver + ' gestartet')), '1.2.0: Start mit Version im Server-Log');
+    ok(st.widgetLog.every(m => m.contentType.includes('application/json') && m.url.includes('client=spargelpoll&client_version=' + ver)), '1.2.0: Meldungen als JSON mit Kennung');
+    ok(st.settingsCalls >= 1, '1.2.0: Debug-Schalter beim Start gelesen');
+    ok(!st.widgetLog.some(m => m.level === 'debug'), '1.2.0: Debug aus: keine Debug-Meldungen');
     ok(!st.console.some(l => l.startsWith('PAGEERROR')), 'Keine Skriptfehler');
     await page.context().close();
   }
@@ -206,6 +230,8 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     await advance(page, 2500);
     ok(await connected(page), 'Server wieder da: Statuspunkt grün');
     ok((await text(page, '.label-group .option-percentage')) === '60%', 'Server wieder da: Aktualisierung läuft weiter');
+    ok(st.widgetLog.filter(m => m.level === 'warn' && m.message.includes('wieder erreichbar')).length === 1, '1.2.0: „Server war nicht erreichbar … wieder erreichbar“ genau einmal gemeldet');
+    ok(!st.widgetLog.some(m => m.message.includes('Abfrage fehlgeschlagen')), '1.2.0: kein Meldeversuch, solange der Server weg ist');
     await page.context().close();
   }
 
@@ -321,6 +347,7 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     ok(c.overlays === 1 && c.sounds === 1, 'Demo: ARCHIVED ohne zweite Endsequenz, Ton einmal');
     ok(!(await visible(page)), 'Demo: danach ausgeblendet');
     ok(st.tokenCalls === 0 && st.serverCalls === 0 && st.helixCalls === 0 && st.chat.length === 0, 'Demo: keine Anfrage an Server oder Twitch, kein Chat');
+    ok(st.widgetLogTries === 0 && st.settingsCalls === 0, 'Demo: keine Meldungen, kein Debug-Schalter');
     ok(!st.console.some(l => l.startsWith('PAGEERROR')), 'Demo: keine Skriptfehler');
     await page.context().close();
   }
@@ -410,6 +437,80 @@ const connected = page => page.evaluate(() => document.getElementById('statusInd
     await advance(page, 5500);
     const t = seconds(await text(page, '#timer'));
     ok(t >= 24 && t <= 26, `Versatz ${label}: kein Ausgleich (${t} s)`);
+    await page.context().close();
+  }
+
+  // 18) Debug-Modus (1.2.0): Ablauf je Abstimmung als Debug-Meldungen
+  {
+    const st = { widgetDebug: true };
+    const page = await open(browser, st);
+    await advance(page, 500);
+    st.poll = serverPoll({ now: await now(page), votes: [3, 1, 0], left: 20 });
+    await advance(page, 5500);
+    st.poll = Object.assign({}, st.poll, { status: 'COMPLETED' });
+    await advance(page, 14000);
+    const dbg = st.widgetLog.filter(m => m.level === 'debug').map(m => m.message);
+    ok(dbg.some(m => m.startsWith('Abstimmung erkannt: „Welches Boot nehmen wir heute?“, 3 Optionen')), 'Debug: Abstimmung erkannt');
+    ok(dbg.some(m => m.startsWith('Abstimmung beendet (COMPLETED)') && m.endsWith('4 Stimmen')), 'Debug: Ende mit Status und Stimmen');
+    ok(dbg.some(m => m === 'Ergebnis: Sieger „Typ VII“ mit 75 %'), 'Debug: Ergebnis');
+    ok(dbg.some(m => m.startsWith('Ergebnis ausgeblendet')), 'Debug: ausgeblendet');
+    ok(st.widgetLog.some(m => m.level === 'info' && m.message.includes('Debug-Meldungen an')), 'Debug: Startmeldung nennt den Debug-Modus');
+    await page.context().close();
+  }
+
+  // 19) Debug-Schalter wird etwa jede Minute neu gelesen
+  {
+    const st = {};
+    const page = await open(browser, st);
+    await advance(page, 1500);
+    ok(!(await page.evaluate(() => widgetDebug)), 'Schalter: anfangs aus');
+    st.widgetDebug = true;
+    await advance(page, 61000);
+    ok(st.settingsCalls >= 2 && (await page.evaluate(() => widgetDebug)), 'Schalter: nach einer Minute an');
+    await page.context().close();
+  }
+
+  // 20) Älterer Server ohne Meldungs-Endpunkt (404): einmal versucht, danach nur lokal
+  {
+    const st = { noWidgetLog: true };
+    const page = await open(browser, st);
+    await advance(page, 1500);
+    await page.evaluate(() => { reportToServer('warn', 'eins'); reportToServer('warn', 'zwei'); });
+    await sleep(100);
+    await advance(page, 62000);
+    ok(st.widgetLogTries === 1, `404: Meldungs-Endpunkt nur einmal versucht (${st.widgetLogTries})`);
+    ok(st.settingsCalls === 1, '404: Debug-Schalter danach nicht mehr abgefragt');
+    ok(!st.console.some(l => l.startsWith('PAGEERROR')), '404: kein Skriptfehler');
+    await page.context().close();
+  }
+
+  // 21) 429: Pause bis retryAfterS, danach wieder Meldungen
+  {
+    const st = { widgetLog429: true };
+    const page = await open(browser, st);
+    await advance(page, 1500);
+    await page.evaluate(() => reportToServer('warn', 'während der Pause'));
+    await sleep(100);
+    ok(st.widgetLog.length === 1, '429: während der Pause nichts gesendet');
+    await advance(page, 31000);
+    await page.evaluate(() => reportToServer('warn', 'nach der Pause'));
+    await sleep(100);
+    ok(st.widgetLog.length === 2 && st.widgetLog[1].message === 'nach der Pause', '429: nach retryAfterS wieder gesendet');
+    await page.context().close();
+  }
+
+  // 22) Entdoppeln und höchstens 20 Meldungen je Minute
+  {
+    const st = {};
+    const page = await open(browser, st);
+    await advance(page, 1500);
+    await page.evaluate(() => {
+      for (let i = 0; i < 3; i++) reportToServer('warn', 'gleiche Meldung');
+      for (let i = 0; i < 30; i++) reportToServer('info', 'Meldung ' + i);
+    });
+    await sleep(300);
+    ok(st.widgetLog.filter(m => m.message === 'gleiche Meldung').length === 1, 'Gleiche Meldung nur einmal');
+    ok(st.widgetLog.length === 20, `Höchstens 20 je Minute (${st.widgetLog.length})`);
     await page.context().close();
   }
 
